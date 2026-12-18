@@ -127,6 +127,8 @@ jobs:
           CHAT_FLAG=""
           if [ "$INPUT_NO_CHAT" = "true" ]; then
             CHAT_FLAG="--no-chat"
+          else
+            CHAT_FLAG="--chat"
           fi
 
           mkdir -p ag-engine/log
