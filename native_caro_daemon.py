@@ -49,9 +49,11 @@ def main():
     ap.add_argument("--name", default="")
     ap.add_argument("--imei", default=os.environ.get("GVH_IMEI", os.environ.get("GAMEVH_DEVICE_ID", "auto")),
                     help="IMEI/device id (mặc định 'auto' = đổi ngẫu nhiên mỗi lần chạy)")
-    ap.add_argument("--timeout-turn", type=int, default=2000)
-    ap.add_argument("--move-delay-min", type=float, default=2.0)
-    ap.add_argument("--move-delay-max", type=float, default=5.0)
+    ap.add_argument("--timeout-turn", type=int, default=None)
+    ap.add_argument("--timeout-turn-min", type=int, default=3000)
+    ap.add_argument("--timeout-turn-max", type=int, default=5000)
+    ap.add_argument("--move-delay-min", type=float, default=0.0)
+    ap.add_argument("--move-delay-max", type=float, default=0.0)
     ap.add_argument("--chat", action="store_true", help="bật chat bàn nhẹ cho bot")
     ap.add_argument("--no-chat", action="store_true", help="tắt hoàn toàn chat/biểu cảm")
     ap.add_argument("--backoff", default="5,15,30,60")
@@ -102,10 +104,14 @@ def main():
             cmd = [
                 sys.executable, "-u", str(ROOT / "native_caro_bot.py"),
                 "--bet-id", str(args.bet_id), "--name", args.name,
-                "--imei", run_imei, "--timeout-turn", str(args.timeout_turn),
+                "--imei", run_imei,
+                "--timeout-turn-min", str(args.timeout_turn_min),
+                "--timeout-turn-max", str(args.timeout_turn_max),
                 "--move-delay-min", str(args.move_delay_min),
                 "--move-delay-max", str(args.move_delay_max),
             ]
+            if args.timeout_turn is not None:
+                cmd.extend(["--timeout-turn", str(args.timeout_turn)])
             if args.chat:
                 cmd.append("--chat")
             if args.no_chat:

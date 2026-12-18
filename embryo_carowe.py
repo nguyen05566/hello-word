@@ -15,7 +15,7 @@ from pathlib import Path
 
 ENGINE_DIR = Path(__file__).resolve().parent / 'embryo-engine'
 EMBRYO_BINARY = 'pbrain-embryo'          # aarch64 native (md5 trùng jieqi-core)
-EMBRYO_TIMEOUT_TURN = 2000               # 2s/nước — như arena12k
+EMBRYO_TIMEOUT_TURN = 4000               # 4s/nước mặc định (3-5s)
 EMBRYO_MATCH_TIMEOUT = 1800000
 ENGINE_AS_LIMIT_MB = int(os.environ.get('CARO_ENGINE_AS_LIMIT_MB', '0') or 0)
 
@@ -204,10 +204,12 @@ class EmbryoEngine:
                 self._stop_unlocked()
                 return False
 
-    def get_move(self, board_history, my_side):
+    def get_move(self, board_history, my_side, timeout_turn=None):
         """board_history: [[x,y,sym],...] sym 0/1 theo gamevh; trả (x,y) hoặc None."""
         with self.lock:
             try:
+                if timeout_turn is not None:
+                    self.timeout_turn = max(200, int(timeout_turn))
                 if not self._initialized or not self.proc or self.proc.poll() is not None:
                     reason = self._death_reason()
                     if reason:

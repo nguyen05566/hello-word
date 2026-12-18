@@ -32,6 +32,14 @@ on:
         type: boolean
         required: false
         default: true
+      timeout_turn_min:
+        description: 'Timeout toi thieu moi nuoc (ms)'
+        required: false
+        default: '3000'
+      timeout_turn_max:
+        description: 'Timeout toi da moi nuoc (ms)'
+        required: false
+        default: '5000'
 
 concurrency:
   group: caro-bot-native
@@ -82,6 +90,8 @@ jobs:
           INPUT_BET_ID: ${{ inputs.bet_id }}
           INPUT_TABLE_NAME: ${{ inputs.table_name }}
           INPUT_NO_CHAT: ${{ inputs.no_chat }}
+          INPUT_TIMEOUT_MIN: ${{ inputs.timeout_turn_min }}
+          INPUT_TIMEOUT_MAX: ${{ inputs.timeout_turn_max }}
         run: |
           set -e
           USER_VAL="${INPUT_USER:-$GVH_SECRET_USER}"
@@ -118,6 +128,10 @@ jobs:
             --bet-id "${INPUT_BET_ID:-8}" \
             --name "${INPUT_TABLE_NAME:-}" \
             --imei "$RUN_IMEI" \
+            --timeout-turn-min "${INPUT_TIMEOUT_MIN:-3000}" \
+            --timeout-turn-max "${INPUT_TIMEOUT_MAX:-5000}" \
+            --move-delay-min 0 \
+            --move-delay-max 0 \
             $CHAT_FLAG 2>&1 | tee caro_bot.log
 
       - name: Luu log chay bot

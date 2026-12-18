@@ -210,7 +210,8 @@ class NativeCaroBot:
     def __init__(self, user, password, bet_id=8, table_name="",
                  imei=None, engine=None, max_games=0, join_table=None,
                  table_password="", once=False, verbose_frames=False,
-                 move_delay_min=2.0, move_delay_max=5.0):
+                 move_delay_min=0.0, move_delay_max=0.0,
+                 timeout_turn_min=3000, timeout_turn_max=5000):
         self.user = user
         self.password = password
         self.bet_id = bet_id
@@ -224,8 +225,8 @@ class NativeCaroBot:
         self.verbose_frames = verbose_frames
         self.move_delay_min = max(0.0, float(move_delay_min))
         self.move_delay_max = max(self.move_delay_min, float(move_delay_max))
-        self.move_delay_min = max(0.0, float(move_delay_min))
-        self.move_delay_max = max(self.move_delay_min, float(move_delay_max))
+        self.timeout_turn_min = max(200, int(timeout_turn_min))
+        self.timeout_turn_max = max(self.timeout_turn_min, int(timeout_turn_max))
 
         self.ws = None
         self.pid = None
@@ -380,7 +381,7 @@ class NativeCaroBot:
                         self.history.pop()
                 self.pending_move = None
                 if self.playing and self.turn_slot == self.my_slot:
-                    delay = random.uniform(self.move_delay_min, self.move_delay_max)
+                    delay = max(0.2, random.uniform(self.move_delay_min, self.move_delay_max))
                     self.next_move_at = now + delay
         if self.stop_at is not None and now >= self.stop_at:
             self.stop_flag = True
@@ -482,7 +483,7 @@ class NativeCaroBot:
                         self.history.pop()
                 log(f"[ai] PLAY bị từ chối ({x},{y}) — hoàn tác, thử nước khác")
                 if self.playing and self.turn_slot == self.my_slot:
-                    delay = random.uniform(self.move_delay_min, self.move_delay_max)
+                    delay = max(0.2, random.uniform(self.move_delay_min, self.move_delay_max))
                     self.next_move_at = time.time() + delay
             self.responses[cmd].append((st, None, msg))
             return
@@ -573,7 +574,8 @@ class NativeCaroBot:
                 self.banned_cells = set()
                 if self.pending_move is None:
                     delay = random.uniform(self.move_delay_min, self.move_delay_max)
-                    log(f"[timing] chờ {delay:.1f}s trước khi đi nước")
+                    if delay > 0.05:
+                        log(f"[timing] chờ {delay:.1f}s trước khi đi nước")
                     self.next_move_at = time.time() + delay
             elif self.playing:
                 self.next_move_at = None
@@ -936,12 +938,13 @@ class NativeCaroBot:
             if not ok:
                 log("[ai] start_game lỗi")
                 return
+        turn_ms = random.randint(self.timeout_turn_min, self.timeout_turn_max)
         t0 = time.time()
-        mv = self.engine.get_move(self.history, self.my_symbol)
+        mv = self.engine.get_move(self.history, self.my_symbol, timeout_turn=turn_ms)
         dt = int((time.time() - t0) * 1000)
         if not mv or len(mv) < 2:
             log(f"[ai] không tính được nước ({dt}ms)")
-            delay = random.uniform(self.move_delay_min, self.move_delay_max)
+            delay = max(0.2, random.uniform(self.move_delay_min, self.move_delay_max))
             self.next_move_at = time.time() + delay
             return
         x, y = int(mv[0]), int(mv[1])
@@ -950,7 +953,7 @@ class NativeCaroBot:
             log(f"[ai] nước ({x},{y}) không hợp lệ/bị cấm — tìm ô thay thế")
             alt = self._fallback_move()
             if not alt:
-                delay = random.uniform(self.move_delay_min, self.move_delay_max)
+                delay = max(0.2, random.uniform(self.move_delay_min, self.move_delay_max))
                 self.next_move_at = time.time() + delay
                 return
             x, y = alt
@@ -1111,9 +1114,11 @@ def main():
     ap.add_argument("--join-table", default=None, help="vào bàn có sẵn thay vì tạo")
     ap.add_argument("--password", dest="old_password", help=argparse.SUPPRESS)
     ap.add_argument("--table-password", default="")
-    ap.add_argument("--timeout-turn", type=int, default=2000)
-    ap.add_argument("--move-delay-min", type=float, default=2.0, help="chờ tối thiểu trước khi đi nước (giây)")
-    ap.add_argument("--move-delay-max", type=float, default=5.0, help="chờ tối đa trước khi đi nước (giây)")
+    ap.add_argument("--timeout-turn", type=int, default=None, help="cố định timeout mỗi nước (ms); mặc định random 3000-5000")
+    ap.add_argument("--timeout-turn-min", type=int, default=3000, help="timeout tối thiểu mỗi nước (ms)")
+    ap.add_argument("--timeout-turn-max", type=int, default=5000, help="timeout tối đa mỗi nước (ms)")
+    ap.add_argument("--move-delay-min", type=float, default=0.0, help="chờ tối thiểu trước khi đi nước (giây)")
+    ap.add_argument("--move-delay-max", type=float, default=0.0, help="chờ tối đa trước khi đi nước (giây)")
     ap.add_argument("--verbose-frames", action="store_true")
     ap.add_argument("--chat", action="store_true", help="cho phép bot gửi chat/biểu cảm ít ẩn")
     ap.add_argument("--no-chat", action="store_true", help="tắt hoàn toàn chat/biểu cảm")
@@ -1126,12 +1131,17 @@ def main():
         return 3
 
     resolved_imei = resolve_imei(args.imei)
+    if args.timeout_turn is not None:
+        tmin = tmax = max(200, int(args.timeout_turn))
+    else:
+        tmin = max(200, int(args.timeout_turn_min))
+        tmax = max(tmin, int(args.timeout_turn_max))
 
-    engine = EmbryoEngine(timeout_turn=args.timeout_turn)
+    engine = EmbryoEngine(timeout_turn=tmax)
     if not engine.binary:
         log("✗ Không tìm thấy binary pbrain-embryo")
         return 2
-    log(f"[embryo] binary={engine.binary} timeout_turn={args.timeout_turn}ms")
+    log(f"[embryo] binary={engine.binary} timeout_turn={tmin}..{tmax}ms move_delay={args.move_delay_min}..{args.move_delay_max}s")
     log(f"[device] imei/device_id={resolved_imei}")
     bot = NativeCaroBot(
         user=args.user, password=args.password, bet_id=args.bet_id,
@@ -1141,6 +1151,8 @@ def main():
         verbose_frames=args.verbose_frames,
         move_delay_min=args.move_delay_min,
         move_delay_max=args.move_delay_max,
+        timeout_turn_min=tmin,
+        timeout_turn_max=tmax,
     )
     bot.chat_enabled = bool(args.chat) and not args.no_chat
     if bot.chat_enabled:
