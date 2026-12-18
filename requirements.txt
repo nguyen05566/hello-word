@@ -1,3 +1,4 @@
-# Thư viện cần cho cup_chat_bot.py
+# Thư viện cần cho cup_chat_bot.py & native_caro_bot.py
 requests>=2.31.0
 websocket-client>=1.7.0
+websockets>=12.0

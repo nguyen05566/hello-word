@@ -1,0 +1,132 @@
+name: Chay Bot Caro (Native + Embryo)
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: 'Thoi gian chay toi da (giay, mac dinh 20400 ~ 5h40p)'
+        required: false
+        default: '20400'
+      bet_id:
+        description: 'Muc cuoc bet_id (8 = 10000 xu, 7 = 4000 xu, 6 = 2000 xu)'
+        required: false
+        default: '8'
+      imei:
+        description: 'IMEI/Device ID (auto = tu doi ngau nhien moi lan chay)'
+        required: false
+        default: 'auto'
+      user:
+        description: 'Tai khoan GameVH (de trong = dung Secret GVH_USER)'
+        required: false
+        default: ''
+      password:
+        description: 'Mat khau GameVH (de trong = dung Secret GVH_PASS)'
+        required: false
+        default: ''
+      table_name:
+        description: 'Ten ban (de trong = khong dat ten ban)'
+        required: false
+        default: ''
+      no_chat:
+        description: 'Tat chat/bieu cam'
+        type: boolean
+        required: false
+        default: true
+
+concurrency:
+  group: caro-bot-native
+  cancel-in-progress: false
+
+jobs:
+  run-caro-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-caro-${{ hashFiles('requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-caro-
+            ${{ runner.os }}-pip-
+
+      - name: Cai dat thu vien Python
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          pip install -r requirements.txt
+
+      - name: Kiem tra cu phap & smoke test Embryo
+        run: |
+          chmod +x embryo-engine/pbrain-embryo embryo-engine/pbrain-embryo.x86_64
+          python -m py_compile native_caro_bot.py native_caro_daemon.py embryo_carowe.py
+          python -u embryo_carowe.py
+
+      - name: Chay Bot Caro (tu doi IMEI/Device ID moi lan chay)
+        env:
+          GVH_SECRET_USER: ${{ secrets.GVH_USER }}
+          GVH_SECRET_PASS: ${{ secrets.GVH_PASS }}
+          INPUT_USER: ${{ inputs.user }}
+          INPUT_PASS: ${{ inputs.password }}
+          INPUT_IMEI: ${{ inputs.imei }}
+          INPUT_DURATION: ${{ inputs.duration }}
+          INPUT_BET_ID: ${{ inputs.bet_id }}
+          INPUT_TABLE_NAME: ${{ inputs.table_name }}
+          INPUT_NO_CHAT: ${{ inputs.no_chat }}
+        run: |
+          set -e
+          USER_VAL="${INPUT_USER:-$GVH_SECRET_USER}"
+          PASS_VAL="${INPUT_PASS:-$GVH_SECRET_PASS}"
+          if [ -n "$INPUT_PASS" ]; then
+            echo "::add-mask::$INPUT_PASS"
+          fi
+          if [ -z "$USER_VAL" ] || [ -z "$PASS_VAL" ]; then
+            echo "Thieu GVH_USER / GVH_PASS (hay them GitHub Secrets GVH_USER & GVH_PASS hoac nhap khi bam Run workflow)."
+            exit 3
+          fi
+
+          IMEI_MODE="${INPUT_IMEI:-auto}"
+          if [ "$IMEI_MODE" = "auto" ] || [ "$IMEI_MODE" = "random" ] || [ -z "$IMEI_MODE" ]; then
+            RUN_IMEI=$(python -c 'import secrets; print(secrets.token_hex(8))')
+          else
+            RUN_IMEI="$IMEI_MODE"
+          fi
+          echo "Device ID / IMEI cho lan chay nay: $RUN_IMEI"
+
+          export GVH_USER="$USER_VAL"
+          export GVH_PASS="$PASS_VAL"
+          export GVH_IMEI="$RUN_IMEI"
+          export GVH_PID_FILE="/tmp/native_caro_daemon.pid"
+
+          CHAT_FLAG=""
+          if [ "$INPUT_NO_CHAT" = "true" ]; then
+            CHAT_FLAG="--no-chat"
+          fi
+
+          mkdir -p embryo-engine/log
+          timeout --signal=INT --kill-after=60 20500 python -u native_caro_daemon.py \
+            --duration "${INPUT_DURATION:-20400}" \
+            --bet-id "${INPUT_BET_ID:-8}" \
+            --name "${INPUT_TABLE_NAME:-}" \
+            --imei "$RUN_IMEI" \
+            $CHAT_FLAG 2>&1 | tee caro_bot.log
+
+      - name: Luu log chay bot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: caro-bot-log-${{ github.run_number }}
+          path: |
+            caro_bot.log
+            embryo-engine/log/
+          retention-days: 3
+          if-no-files-found: ignore

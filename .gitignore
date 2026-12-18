@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.log
+*.core
+.env
+ws_capture/
+embryo-engine/log/
+log/
+cup_bot_mistboard.py
+pikajieqi-mistboard
+ws_frame_dump.py
