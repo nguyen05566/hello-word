@@ -88,6 +88,8 @@ class AlphaGomokuEngine:
         self.q = queue.Queue()
         self.alive = False
         self._warmed = False
+        self.last_message = ""
+        self.last_is_terminal = False
 
         if warmup and self.cmd:
             self._spawn()
@@ -198,6 +200,10 @@ class AlphaGomokuEngine:
                 self.alive = False
                 return None
             if item.startswith(("MESSAGE", "DEBUG", "INFO", "UNKNOWN")):
+                if item.startswith("MESSAGE"):
+                    self.last_message = item
+                    if re.search(r"\bev\s+(?:[+-]?INF|[WL]\d+)\b|\bwinrate\s+(?:99(?:\.\d+)?|100(?:\.0+)?|0(?:\.0+)?)\b", item, re.I):
+                        self.last_is_terminal = True
                 continue
             if item.startswith("ERROR"):
                 log(f"engine error: {item}")
@@ -312,6 +318,8 @@ class AlphaGomokuEngine:
 
                 self._send(f"info timeout_turn {self.timeout_turn}")
                 self._send(f"info time_left {self.time_left_ms}")
+                self.last_message = ""
+                self.last_is_terminal = False
 
                 if not board_history:
                     self._send("begin")

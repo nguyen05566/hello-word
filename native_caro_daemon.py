@@ -57,6 +57,8 @@ def main():
     ap.add_argument("--timeout-turn-max", type=int, default=5000)
     ap.add_argument("--move-delay-min", type=float, default=0.0)
     ap.add_argument("--move-delay-max", type=float, default=0.0)
+    ap.add_argument("--min-move-seconds", type=float, default=2.0)
+    ap.add_argument("--win-loss-delay", type=float, default=2.0)
     ap.add_argument("--chat", action="store_true", help="bật chat bàn nhẹ cho bot")
     ap.add_argument("--no-chat", action="store_true", help="tắt hoàn toàn chat/biểu cảm")
     ap.add_argument("--backoff", default="5,15,30,60")
@@ -114,6 +116,8 @@ def main():
                 "--timeout-turn-max", str(args.timeout_turn_max),
                 "--move-delay-min", str(args.move_delay_min),
                 "--move-delay-max", str(args.move_delay_max),
+                "--min-move-seconds", str(args.min_move_seconds),
+                "--win-loss-delay", str(args.win_loss_delay),
             ]
             if args.timeout_turn is not None:
                 cmd.extend(["--timeout-turn", str(args.timeout_turn)])

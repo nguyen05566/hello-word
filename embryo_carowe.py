@@ -72,6 +72,8 @@ class EmbryoEngine:
         self._selector = None
         self._synced = False
         self._expected_history_len = -1
+        self.last_message = ''
+        self.last_is_terminal = False
 
     def _init_selector(self):
         self._close_selector()
@@ -225,6 +227,8 @@ class EmbryoEngine:
 
                 self._send_time_infos()
                 t0 = time.monotonic()
+                self.last_message = ''
+                self.last_is_terminal = False
 
                 can_use_turn = self._synced and len(board_history) == self._expected_history_len + 1
                 if can_use_turn:
@@ -243,6 +247,10 @@ class EmbryoEngine:
                     if not line:
                         continue
                     if line.startswith(('MESSAGE', 'ERROR', 'DEBUG')):
+                        if line.startswith('MESSAGE'):
+                            self.last_message = line
+                            if re.search(r'\bev\s+[+-]M\d*\b', line, re.I):
+                                self.last_is_terminal = True
                         continue
                     m = re.match(r'^\s*(\d+)\s*,\s*(\d+)\s*$', line)
                     if m:

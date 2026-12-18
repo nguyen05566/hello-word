@@ -140,6 +140,8 @@ jobs:
             --timeout-turn-max "${INPUT_TIMEOUT_MAX:-5000}" \
             --move-delay-min 0 \
             --move-delay-max 0 \
+            --min-move-seconds 2.0 \
+            --win-loss-delay 2.0 \
             $CHAT_FLAG 2>&1 | tee ag_caro_bot.log
 
       - name: Luu log chay bot

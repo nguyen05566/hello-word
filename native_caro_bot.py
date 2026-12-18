@@ -212,7 +212,8 @@ class NativeCaroBot:
                  imei=None, engine=None, max_games=0, join_table=None,
                  table_password="", once=False, verbose_frames=False,
                  move_delay_min=0.0, move_delay_max=0.0,
-                 timeout_turn_min=3000, timeout_turn_max=5000):
+                 timeout_turn_min=3000, timeout_turn_max=5000,
+                 min_move_seconds=2.0, win_loss_delay=2.0):
         self.user = user
         self.password = password
         self.bet_id = bet_id
@@ -228,6 +229,8 @@ class NativeCaroBot:
         self.move_delay_max = max(self.move_delay_min, float(move_delay_max))
         self.timeout_turn_min = max(200, int(timeout_turn_min))
         self.timeout_turn_max = max(self.timeout_turn_min, int(timeout_turn_max))
+        self.min_move_seconds = max(0.0, float(min_move_seconds))
+        self.win_loss_delay = max(0.0, float(win_loss_delay))
 
         self.ws = None
         self.pid = None
@@ -254,6 +257,7 @@ class NativeCaroBot:
 
         self.responses = defaultdict(deque)
         self.pending_move = None   # dict(x,y,sym,pos,ts,ok)
+        self.scheduled_play = None # dict(x,y,sym,pos,send_at,dt,reason)
         self.banned_cells = set()
         self.moved_this_turn = False
         self.next_move_at = None
@@ -364,10 +368,18 @@ class NativeCaroBot:
         if self.request_table_at is not None and now >= self.request_table_at:
             self.request_table_at = None
             self.request_table()
+        # gửi nước đã hẹn giờ (delay nước thắng/thua hoặc giữ tối thiểu >= 2s)
+        if self.scheduled_play is not None and now >= self.scheduled_play["send_at"]:
+            sp = self.scheduled_play
+            self.scheduled_play = None
+            if (self.playing and self.my_slot is not None
+                    and self.turn_slot == self.my_slot and self.pending_move is None):
+                self._commit_and_send_play(sp["x"], sp["y"], sp["sym"], sp["pos"], sp["dt"])
         # đến lượt ta → tính nước
         if self.next_move_at is not None and now >= self.next_move_at:
             self.next_move_at = None
-            if self.playing and self.my_slot is not None and self.turn_slot == self.my_slot:
+            if (self.playing and self.my_slot is not None
+                    and self.turn_slot == self.my_slot and self.scheduled_play is None):
                 self._do_move()
         # watchdog nước đã gửi nhưng không có echo
         if self.pending_move is not None and not self.pending_move["ok"]:
@@ -566,6 +578,7 @@ class NativeCaroBot:
             if sid < 0:
                 log(f"[turn] sid={sid} timeout={tt}s remain={remain}s")
                 self.next_move_at = None
+                self.scheduled_play = None
                 return
             mine = (sid == self.my_slot)
             log(f"[turn] sid={sid} timeout={tt}s remain={remain}s mine={mine}")
@@ -573,13 +586,14 @@ class NativeCaroBot:
                 # chờ MOVE (quân mở màn / nước đối thủ) tới trước khi tính
                 self.moved_this_turn = False
                 self.banned_cells = set()
-                if self.pending_move is None:
+                if self.pending_move is None and self.scheduled_play is None:
                     delay = random.uniform(self.move_delay_min, self.move_delay_max)
                     if delay > 0.05:
                         log(f"[timing] chờ {delay:.1f}s trước khi đi nước")
                     self.next_move_at = time.time() + delay
             elif self.playing:
                 self.next_move_at = None
+                self.scheduled_play = None
             return
 
         if cmd == 417:  # START_MATCH
@@ -600,6 +614,7 @@ class NativeCaroBot:
             self.engine_synced = False
             self.turn_slot = None
             self.pending_move = None
+            self.scheduled_play = None
             self.moved_this_turn = False
             self.next_move_at = None
             self.banned_cells = set()
@@ -651,6 +666,7 @@ class NativeCaroBot:
             self.playing = False
             self.turn_slot = None
             self.pending_move = None
+            self.scheduled_play = None
             self.next_move_at = None
             self.moved_this_turn = False
             self.games_finished += 1
@@ -919,12 +935,20 @@ class NativeCaroBot:
         return td
 
     # ------------------------- game actions -------------------------
+    def _commit_and_send_play(self, x, y, sym, pos, dt):
+        # đặt cục bộ trước để echo về không bị trùng
+        self.grid[y][x] = sym
+        self.history.append([x, y, sym])
+        self.pending_move = dict(x=x, y=y, sym=sym, pos=pos, ts=time.time(), ok=False)
+        log(f"[ai] PLAY ({x},{y}) pos={pos} sym={sym} stones={len(self.history)} ({dt}ms)")
+        self.send(502, p_i16(pos))
+
     def _do_move(self):
         if not self.playing or self.my_slot is None or self.my_symbol is None:
             return
         if self.turn_slot != self.my_slot:
             return
-        if self.pending_move is not None:
+        if self.pending_move is not None or self.scheduled_play is not None:
             return
         # khởi động/reset engine theo ván
         if self.engine is None:
@@ -963,12 +987,26 @@ class NativeCaroBot:
             x, y = alt
         sym = self.my_symbol
         pos = y * self.w + x
-        # đặt cục bộ trước để echo về không bị trùng
-        self.grid[y][x] = sym
-        self.history.append([x, y, sym])
-        self.pending_move = dict(x=x, y=y, sym=sym, pos=pos, ts=time.time(), ok=False)
-        log(f"[ai] PLAY ({x},{y}) pos={pos} sym={sym} stones={len(self.history)} ({dt}ms)")
-        self.send(502, p_i16(pos))
+        dt_sec = dt / 1000.0
+        is_terminal = bool(getattr(self.engine, "last_is_terminal", False))
+        extra_delay = 0.0
+        reason = ""
+        if is_terminal and self.win_loss_delay > 0:
+            extra_delay = self.win_loss_delay
+            reason = "nước thắng/thua"
+        elif self.min_move_seconds > 0 and dt_sec < self.min_move_seconds:
+            extra_delay = self.min_move_seconds - dt_sec
+            reason = "engine trả nhanh"
+
+        if extra_delay > 0.05:
+            msg_hint = getattr(self.engine, "last_message", "")
+            log(f"[timing] {reason} ({dt}ms) — delay {extra_delay:.2f}s trước khi PLAY ({x},{y}) {msg_hint}".rstrip())
+            self.scheduled_play = dict(
+                x=x, y=y, sym=sym, pos=pos,
+                send_at=time.time() + extra_delay, dt=dt, reason=reason,
+            )
+            return
+        self._commit_and_send_play(x, y, sym, pos, dt)
 
     def _fallback_move(self):
         # ưu tiên gần quân gần nhất
@@ -1128,6 +1166,8 @@ def main():
     ap.add_argument("--timeout-turn-max", type=int, default=5000, help="timeout tối đa mỗi nước (ms)")
     ap.add_argument("--move-delay-min", type=float, default=0.0, help="chờ tối thiểu trước khi đi nước (giây)")
     ap.add_argument("--move-delay-max", type=float, default=0.0, help="chờ tối đa trước khi đi nước (giây)")
+    ap.add_argument("--min-move-seconds", type=float, default=2.0, help="thời gian tối thiểu cho mỗi nước đi (giây)")
+    ap.add_argument("--win-loss-delay", type=float, default=2.0, help="delay thêm khi engine tìm ra nước thắng/thua (giây)")
     ap.add_argument("--verbose-frames", action="store_true")
     ap.add_argument("--chat", action="store_true", help="cho phép bot gửi chat/biểu cảm ít ẩn")
     ap.add_argument("--no-chat", action="store_true", help="tắt hoàn toàn chat/biểu cảm")
@@ -1169,6 +1209,8 @@ def main():
         move_delay_max=args.move_delay_max,
         timeout_turn_min=tmin,
         timeout_turn_max=tmax,
+        min_move_seconds=args.min_move_seconds,
+        win_loss_delay=args.win_loss_delay,
     )
     bot.chat_enabled = bool(args.chat) and not args.no_chat
     if bot.chat_enabled:
