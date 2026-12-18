@@ -407,13 +407,21 @@ class NativeCaroBot:
             if text:
                 self.send_table_chat(text)
             else:
-                self.send_table_chat(random.choice(["xin chào", "chúc ván vui vẻ", "chúc may mắn"]))
+                text_chao = random.choice(["xin chào", "chúc ván vui vẻ", "chúc may mắn"])
+                self.send_table_chat(text_chao)
+                # 70% probability gửi kèm emoji chào
+                if random.random() < 0.7:
+                    self.send_emotion(random.randint(1, 5))  # Emoji vui vẻ/chào
 
         # Chat thỉnh thoảng khi chờ ván mới; khoảng cách tối thiểu 75 giây.
         if (self.chat_enabled and self.at_table and not self.playing
                 and self.my_slot is not None and now - self.last_chat_at >= 75.0
                 and self.game_no > 0 and random.random() < 0.12):
-            self.send_table_chat(random.choice(["giao lưu vui nhé", "chúc may mắn ván sau", "xin chào"]))
+            text = random.choice(["giao lưu vui nhé", "chúc may mắn ván sau", "xin chào"])
+            self.send_table_chat(text)
+            # 40% probability gửi kèm emoji random
+            if random.random() < 0.4:
+                self.send_emotion(random.randint(1, 10))
 
     def send_table_chat(self, text):
         """Gửi chat kênh bàn bằng BROADCAST (311), đúng payload p_string của app."""
@@ -695,6 +703,13 @@ class NativeCaroBot:
                 self.next_chat_at = time.time() + delay
                 # Lưu nội dung CHAT để timer gửi đúng sau delay.
                 self.pending_chat_text = text
+                # Gửi emoji theo kết quả ván (ngay lập tức, trước khi chat text)
+                if result == "THẮNG":
+                    # Emoji ăn mừng (6-8)
+                    self.send_emotion(random.randint(6, 8))
+                elif result == "THUA":
+                    # Emoji buồn/xin lỗi (9)
+                    self.send_emotion(9)
             if self.once or (self.max_games and self.games_finished >= self.max_games):
                 # chờ nhận BALANCE_CHANGED/433 rồi thoát
                 self.request_table_at = time.time() + 0.2
