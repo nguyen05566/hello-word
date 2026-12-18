@@ -40,10 +40,10 @@ on:
         required: false
         default: ''
       no_chat:
-        description: 'Tat chat/bieu cam'
+        description: 'Tat chat/bieu cam (bo check de bat emoji/chat)'
         type: boolean
         required: false
-        default: true
+        default: false
 
 concurrency:
   group: caro-bot-${{ inputs.user || 'secret' }}
