@@ -8,9 +8,9 @@ on:
         required: false
         default: '20400'
       bet_id:
-        description: 'Muc cuoc bet_id (8 = 10000 xu, 7 = 4000 xu, 6 = 2000 xu)'
+        description: 'Muc cuoc bet_id (7 = 4000 xu, 8 = 10000 xu, 6 = 2000 xu)'
         required: false
-        default: '8'
+        default: '7'
       imei:
         description: 'IMEI/Device ID (auto = tu doi ngau nhien moi lan chay)'
         required: false
@@ -132,7 +132,7 @@ jobs:
           mkdir -p ag-engine/log
           timeout --signal=INT --kill-after=60 20500 python -u ag_caro_daemon.py \
             --duration "${INPUT_DURATION:-20400}" \
-            --bet-id "${INPUT_BET_ID:-8}" \
+            --bet-id "${INPUT_BET_ID:-7}" \
             --name "${INPUT_TABLE_NAME:-}" \
             --imei "$RUN_IMEI" \
             --ag-rule "${INPUT_AG_RULE:-8}" \

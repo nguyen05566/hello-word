@@ -3,11 +3,11 @@
 """native_caro_bot.py — bot Caro GameVH thuần native APK (LOGIN_EX 601) + Embryo.
 
 Đăng nhập bằng frame native LOGIN_EX (IMEI/device id), vào Lobby.caro.0,
-tạo bàn theo betId (mặc định 8 = 10000 xu), chờ đối thủ và tự chơi bằng
+tạo bàn theo betId (mặc định 7 = 4000 xu), chờ đối thủ và tự chơi bằng
 EmbryoEngine (pbrain-embryo, bàn 15x19).
 
 Chạy thử:
-  GVH_USER=<user> GVH_PASS='<pass>' python3 native_caro_bot.py --bet-id 8
+  GVH_USER=<user> GVH_PASS='<pass>' python3 native_caro_bot.py --bet-id 7
   python3 native_caro_bot.py --help
 
 Ghi chú:
@@ -208,7 +208,7 @@ def decode_rle(rle, w, h):
 
 
 class NativeCaroBot:
-    def __init__(self, user, password, bet_id=8, table_name="",
+    def __init__(self, user, password, bet_id=7, table_name="",
                  imei=None, engine=None, max_games=0, join_table=None,
                  table_password="", once=False, verbose_frames=False,
                  move_delay_min=0.0, move_delay_max=0.0,
@@ -1147,7 +1147,7 @@ def main():
     ap = argparse.ArgumentParser(description="Native GameVH Caro bot + Embryo")
     ap.add_argument("--user", default=os.environ.get("GVH_USER", ""))
     ap.add_argument("--pass", dest="password", default=os.environ.get("GVH_PASS", ""))
-    ap.add_argument("--bet-id", type=int, default=8, help="8 = 10000 xu (mặc định)")
+    ap.add_argument("--bet-id", type=int, default=7, help="7 = 4000 xu (mặc định), 8 = 10000 xu")
     ap.add_argument("--name", default="")
     ap.add_argument("--imei", default=os.environ.get("GVH_IMEI", os.environ.get("GAMEVH_DEVICE_ID", DEFAULT_IMEI)),
                     help="IMEI/device id (mặc định 'auto' = tạo ngẫu nhiên mỗi lần chạy)")

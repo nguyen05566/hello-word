@@ -45,7 +45,7 @@ def main():
     ap.add_argument("--duration", type=int, default=3600, help="thời gian chạy (giây)")
     ap.add_argument("--user", default=os.environ.get("GVH_USER", ""))
     ap.add_argument("--password", default=os.environ.get("GVH_PASS", ""))
-    ap.add_argument("--bet-id", type=int, default=8)
+    ap.add_argument("--bet-id", type=int, default=7)
     ap.add_argument("--name", default="")
     ap.add_argument("--imei", default=os.environ.get("GVH_IMEI", os.environ.get("GAMEVH_DEVICE_ID", "auto")),
                     help="IMEI/device id (mặc định 'auto' = đổi ngẫu nhiên mỗi lần chạy)")
