@@ -40,10 +40,10 @@ on:
         required: false
         default: ''
       no_chat:
-        description: 'Tat chat/bieu cam (bo check de bat emoji/chat)'
+        description: '(deprecated) Chat/emoji bi game chan - luon tat'
         type: boolean
         required: false
-        default: false
+        default: true
 
 concurrency:
   group: caro-bot-${{ inputs.user || 'secret' }}
@@ -124,12 +124,8 @@ jobs:
           export AG_RULE="${INPUT_AG_RULE:-8}"
           export GVH_PID_FILE="/tmp/ag_caro_daemon.pid"
 
-          CHAT_FLAG=""
-          if [ "$INPUT_NO_CHAT" = "true" ]; then
-            CHAT_FLAG="--no-chat"
-          else
-            CHAT_FLAG="--chat"
-          fi
+          # Luôn tắt chat/emoji de tranh bi game chan va dong WS
+          CHAT_FLAG="--no-chat"
 
           mkdir -p ag-engine/log
           timeout --signal=INT --kill-after=60 20500 python -u ag_caro_daemon.py \
