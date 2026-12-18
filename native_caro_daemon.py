@@ -49,6 +49,9 @@ def main():
     ap.add_argument("--name", default="")
     ap.add_argument("--imei", default=os.environ.get("GVH_IMEI", os.environ.get("GAMEVH_DEVICE_ID", "auto")),
                     help="IMEI/device id (mặc định 'auto' = đổi ngẫu nhiên mỗi lần chạy)")
+    ap.add_argument("--engine", choices=["embryo", "alphagomoku"],
+                    default=os.environ.get("GVH_ENGINE", "embryo"))
+    ap.add_argument("--ag-rule", type=int, default=int(os.environ.get("AG_RULE", "8")))
     ap.add_argument("--timeout-turn", type=int, default=None)
     ap.add_argument("--timeout-turn-min", type=int, default=3000)
     ap.add_argument("--timeout-turn-max", type=int, default=5000)
@@ -86,7 +89,7 @@ def main():
 
     log(f"bắt đầu — duration={duration}s pid={os.getpid()} "
         f"kết thúc dự kiến {time.strftime('%H:%M:%S', time.localtime(deadline))}")
-    log(f"user={args.user} bet_id={args.bet_id} imei_mode={args.imei} backoff={backoff}")
+    log(f"user={args.user} bet_id={args.bet_id} engine={args.engine} ag_rule={args.ag_rule} imei_mode={args.imei} backoff={backoff}")
 
     child = None
     consecutive = 0
@@ -105,6 +108,8 @@ def main():
                 sys.executable, "-u", str(ROOT / "native_caro_bot.py"),
                 "--bet-id", str(args.bet_id), "--name", args.name,
                 "--imei", run_imei,
+                "--engine", args.engine,
+                "--ag-rule", str(args.ag_rule),
                 "--timeout-turn-min", str(args.timeout_turn_min),
                 "--timeout-turn-max", str(args.timeout_turn_max),
                 "--move-delay-min", str(args.move_delay_min),

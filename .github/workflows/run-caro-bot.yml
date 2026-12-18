@@ -42,7 +42,7 @@ on:
         default: '5000'
 
 concurrency:
-  group: caro-bot-native
+  group: caro-bot-${{ inputs.user || 'secret' }}
   cancel-in-progress: false
 
 jobs:

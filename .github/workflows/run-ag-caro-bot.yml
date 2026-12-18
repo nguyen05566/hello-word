@@ -1,0 +1,153 @@
+name: Chay Bot Caro (AlphaGomoku rule 8)
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: 'Thoi gian chay toi da (giay, mac dinh 20400 ~ 5h40p)'
+        required: false
+        default: '20400'
+      bet_id:
+        description: 'Muc cuoc bet_id (8 = 10000 xu, 7 = 4000 xu, 6 = 2000 xu)'
+        required: false
+        default: '8'
+      imei:
+        description: 'IMEI/Device ID (auto = tu doi ngau nhien moi lan chay)'
+        required: false
+        default: 'auto'
+      ag_rule:
+        description: 'Luat AlphaGomoku (8 = CARO6, 9 = CARO5)'
+        required: false
+        default: '8'
+      timeout_turn_min:
+        description: 'Timeout toi thieu moi nuoc (ms)'
+        required: false
+        default: '3000'
+      timeout_turn_max:
+        description: 'Timeout toi da moi nuoc (ms)'
+        required: false
+        default: '5000'
+      user:
+        description: 'Tai khoan GameVH (de trong = dung Secret GVH_USER)'
+        required: false
+        default: ''
+      password:
+        description: 'Mat khau GameVH (de trong = dung Secret GVH_PASS)'
+        required: false
+        default: ''
+      table_name:
+        description: 'Ten ban (de trong = khong dat ten ban)'
+        required: false
+        default: ''
+      no_chat:
+        description: 'Tat chat/bieu cam'
+        type: boolean
+        required: false
+        default: true
+
+concurrency:
+  group: caro-bot-${{ inputs.user || 'secret' }}
+  cancel-in-progress: false
+
+jobs:
+  run-ag-caro-bot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-caro-${{ hashFiles('requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-caro-
+            ${{ runner.os }}-pip-
+
+      - name: Cai dat thu vien Python
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          pip install -r requirements.txt
+
+      - name: Kiem tra cu phap & smoke test AlphaGomoku (rule 8)
+        run: |
+          chmod +x ag-engine/pbrain-AlphaGomoku
+          python -m py_compile ag_carowe.py ag_caro_daemon.py native_caro_bot.py native_caro_daemon.py
+          python -u ag_carowe.py
+
+      - name: Chay Bot Caro AlphaGomoku (tu doi IMEI/Device ID moi lan chay)
+        env:
+          GVH_SECRET_USER: ${{ secrets.GVH_USER }}
+          GVH_SECRET_PASS: ${{ secrets.GVH_PASS }}
+          INPUT_USER: ${{ inputs.user }}
+          INPUT_PASS: ${{ inputs.password }}
+          INPUT_IMEI: ${{ inputs.imei }}
+          INPUT_AG_RULE: ${{ inputs.ag_rule }}
+          INPUT_DURATION: ${{ inputs.duration }}
+          INPUT_BET_ID: ${{ inputs.bet_id }}
+          INPUT_TABLE_NAME: ${{ inputs.table_name }}
+          INPUT_NO_CHAT: ${{ inputs.no_chat }}
+          INPUT_TIMEOUT_MIN: ${{ inputs.timeout_turn_min }}
+          INPUT_TIMEOUT_MAX: ${{ inputs.timeout_turn_max }}
+        run: |
+          set -e
+          USER_VAL="${INPUT_USER:-$GVH_SECRET_USER}"
+          PASS_VAL="${INPUT_PASS:-$GVH_SECRET_PASS}"
+          if [ -n "$INPUT_PASS" ]; then
+            echo "::add-mask::$INPUT_PASS"
+          fi
+          if [ -z "$USER_VAL" ] || [ -z "$PASS_VAL" ]; then
+            echo "Thieu GVH_USER / GVH_PASS (hay them GitHub Secrets GVH_USER & GVH_PASS hoac nhap khi bam Run workflow)."
+            exit 3
+          fi
+
+          IMEI_MODE="${INPUT_IMEI:-auto}"
+          if [ "$IMEI_MODE" = "auto" ] || [ "$IMEI_MODE" = "random" ] || [ -z "$IMEI_MODE" ]; then
+            RUN_IMEI=$(python -c 'import secrets; print(secrets.token_hex(8))')
+          else
+            RUN_IMEI="$IMEI_MODE"
+          fi
+          echo "Device ID / IMEI cho lan chay nay: $RUN_IMEI"
+
+          export GVH_USER="$USER_VAL"
+          export GVH_PASS="$PASS_VAL"
+          export GVH_IMEI="$RUN_IMEI"
+          export GVH_ENGINE="alphagomoku"
+          export AG_RULE="${INPUT_AG_RULE:-8}"
+          export GVH_PID_FILE="/tmp/ag_caro_daemon.pid"
+
+          CHAT_FLAG=""
+          if [ "$INPUT_NO_CHAT" = "true" ]; then
+            CHAT_FLAG="--no-chat"
+          fi
+
+          mkdir -p ag-engine/log
+          timeout --signal=INT --kill-after=60 20500 python -u ag_caro_daemon.py \
+            --duration "${INPUT_DURATION:-20400}" \
+            --bet-id "${INPUT_BET_ID:-8}" \
+            --name "${INPUT_TABLE_NAME:-}" \
+            --imei "$RUN_IMEI" \
+            --ag-rule "${INPUT_AG_RULE:-8}" \
+            --timeout-turn-min "${INPUT_TIMEOUT_MIN:-3000}" \
+            --timeout-turn-max "${INPUT_TIMEOUT_MAX:-5000}" \
+            --move-delay-min 0 \
+            --move-delay-max 0 \
+            $CHAT_FLAG 2>&1 | tee ag_caro_bot.log
+
+      - name: Luu log chay bot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ag-caro-bot-log-${{ github.run_number }}
+          path: |
+            ag_caro_bot.log
+          retention-days: 3
+          if-no-files-found: ignore

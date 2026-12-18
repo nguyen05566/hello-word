@@ -5,6 +5,7 @@ __pycache__/
 .env
 ws_capture/
 embryo-engine/log/
+ag-engine/log/
 log/
 cup_bot_mistboard.py
 pikajieqi-mistboard

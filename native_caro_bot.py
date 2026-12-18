@@ -30,6 +30,7 @@ from websockets.sync.client import connect
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 from embryo_carowe import EmbryoEngine  # noqa: E402
+from ag_carowe import AlphaGomokuEngine  # noqa: E402
 
 WS_URL = "wss://vh9.me/ws/gameServer"
 USER_AGENT = "gamevh-5.0.3 gdx websocket android"
@@ -930,8 +931,11 @@ class NativeCaroBot:
             log("[ai] thiếu engine")
             return
         if self.engine_game_no != self.game_no:
+            if hasattr(self.engine, "set_board_size"):
+                self.engine.set_board_size(self.w, self.h)
             ok = self.engine.start_game(my_symbol=self.my_symbol)
-            log(f"[ai] embryo start_game gameNo={self.game_no} sym={self.my_symbol} ok={ok}")
+            ename = type(self.engine).__name__
+            log(f"[ai] {ename} start_game gameNo={self.game_no} sym={self.my_symbol} ok={ok}")
             self.engine_game_no = self.game_no
             self.engine_synced = True
             self.banned_cells = set()
@@ -1114,6 +1118,11 @@ def main():
     ap.add_argument("--join-table", default=None, help="vào bàn có sẵn thay vì tạo")
     ap.add_argument("--password", dest="old_password", help=argparse.SUPPRESS)
     ap.add_argument("--table-password", default="")
+    ap.add_argument("--engine", choices=["embryo", "alphagomoku"],
+                    default=os.environ.get("GVH_ENGINE", "embryo"),
+                    help="chọn engine: embryo (mặc định) hoặc alphagomoku")
+    ap.add_argument("--ag-rule", type=int, default=int(os.environ.get("AG_RULE", "8")),
+                    help="luật AlphaGomoku (8 = CARO6 mặc định, 9 = CARO5)")
     ap.add_argument("--timeout-turn", type=int, default=None, help="cố định timeout mỗi nước (ms); mặc định random 3000-5000")
     ap.add_argument("--timeout-turn-min", type=int, default=3000, help="timeout tối thiểu mỗi nước (ms)")
     ap.add_argument("--timeout-turn-max", type=int, default=5000, help="timeout tối đa mỗi nước (ms)")
@@ -1137,11 +1146,18 @@ def main():
         tmin = max(200, int(args.timeout_turn_min))
         tmax = max(tmin, int(args.timeout_turn_max))
 
-    engine = EmbryoEngine(timeout_turn=tmax)
-    if not engine.binary:
-        log("✗ Không tìm thấy binary pbrain-embryo")
-        return 2
-    log(f"[embryo] binary={engine.binary} timeout_turn={tmin}..{tmax}ms move_delay={args.move_delay_min}..{args.move_delay_max}s")
+    if args.engine == "alphagomoku":
+        engine = AlphaGomokuEngine(timeout_turn=tmax, rule=args.ag_rule, warmup=True)
+        if not engine.binary:
+            log("✗ Không tìm thấy binary pbrain-AlphaGomoku (hoặc qemu-x86_64)")
+            return 2
+        log(f"[ag] binary={engine.binary} rule={args.ag_rule} timeout_turn={tmin}..{tmax}ms move_delay={args.move_delay_min}..{args.move_delay_max}s")
+    else:
+        engine = EmbryoEngine(timeout_turn=tmax)
+        if not engine.binary:
+            log("✗ Không tìm thấy binary pbrain-embryo")
+            return 2
+        log(f"[embryo] binary={engine.binary} timeout_turn={tmin}..{tmax}ms move_delay={args.move_delay_min}..{args.move_delay_max}s")
     log(f"[device] imei/device_id={resolved_imei}")
     bot = NativeCaroBot(
         user=args.user, password=args.password, bet_id=args.bet_id,
